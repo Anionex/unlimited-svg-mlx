@@ -65,3 +65,37 @@ class GenerationTest(unittest.TestCase):
             self.model.last_saved_path.with_suffix(".txt").read_text(),
             self.model.tokenizer.decode([0]),
         )
+
+    def test_finished_batch_rows_keep_their_input_order(self):
+        import mlx.core as mx
+
+        self.model._embed = lambda image: mx.zeros((1, 1, 1))
+        self.model._decode = lambda *args: iter(
+            [([0, 1], [0, 0]), ([0, 1], [2, 1]), ([0, 1], [99, 2]), ([1], [99])]
+        )
+        paths = self.model.generate_batch([self.image, self.image])
+        self.assertEqual(len(paths), 2)
+        self.assertEqual(len(ET.parse(paths[0]).getroot()), 0)
+        self.assertEqual(len(ET.parse(paths[1]).getroot()), 1)
+
+    def test_interrupt_retains_completed_and_partial_batch_rows(self):
+        import mlx.core as mx
+
+        self.model._embed = lambda image: mx.zeros((1, 1, 1))
+
+        def interrupt(*args):
+            yield [0, 1], [0, 0]
+            yield [0, 1], [2, 1]
+            yield [0, 1], [99, 1]
+            raise KeyboardInterrupt
+
+        self.model._decode = interrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.model.generate_batch([self.image, self.image])
+        full, partial = self.model.last_saved_paths
+        self.assertEqual(full.suffixes, [".svg"])
+        self.assertEqual(partial.suffixes, [".partial", ".svg"])
+        self.assertEqual(
+            partial.with_suffix(".txt").read_text(),
+            self.model.tokenizer.decode([0, 1, 1]),
+        )

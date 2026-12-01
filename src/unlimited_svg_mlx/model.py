@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
 from .archive import GenerationArchive, default_archive_dir
+from .head import GreedyHead
 from .weights import fetch_weights, load_weights
 
 CONTEXT = 32768
@@ -41,8 +42,8 @@ class GlobalAttention(sam.Attention):
             (height, width),
         )
         outputs = []
-        for start in range(0, length, 512):
-            end = min(length, start + 512)
+        for start in range(0, length, 1024):
+            end = min(length, start + 1024)
             bias = (rh[:, start:end] + rw[:, start:end]).reshape(
                 batch, heads, end - start, length
             )
@@ -85,6 +86,7 @@ class UnlimitedSVG:
         *,
         source="huggingface",
         archive_dir=None,
+        screened_head=True,
     ):
         if (
             platform.system() != "Darwin"
@@ -108,6 +110,11 @@ class UnlimitedSVG:
         self.model = Model(config)
         load_weights(self.model, model_dir, precision)
         self.model.eval()
+        self.greedy_head = (
+            GreedyHead(self.model.language_model.lm_head, precision == "q8")
+            if screened_head
+            else None
+        )
         for block in self.model.sam_model.blocks:
             if block.window_size == 0:
                 block.attn.__class__ = GlobalAttention
@@ -166,36 +173,59 @@ class UnlimitedSVG:
         mx.clear_cache()
         return embeddings
 
-    def _tokens(self, canvas, temperature, max_tokens, seed):
-        embeddings = self._embed(canvas)
+    def _decode(self, embeddings, temperature, max_tokens, seed):
         lm = self.model.language_model
         cache = [KVCache() for _ in self.model.layers]
+        for layer_cache in cache:
+            layer_cache.step = 1024
         sampler = make_sampler(temp=temperature)
         if seed is not None:
             mx.random.seed(seed % 2**32)
-        limit = max_tokens
 
         def sample(hidden):
-            logits = lm.lm_head(hidden[:, -1]).astype(mx.float32)
-            if temperature > 0:
-                logits = logits - mx.logsumexp(logits, axis=-1, keepdims=True)
-            return sampler(logits)
+            if (
+                temperature == 0
+                and hidden.shape[0] == 1
+                and self.greedy_head is not None
+            ):
+                return self.greedy_head(hidden[:, -1])
+            logits = lm.lm_head(hidden[:, -1])
+            if temperature == 0:
+                return mx.argmax(logits, axis=-1)
+            logits = logits.astype(mx.float32)
+            return sampler(logits - mx.logsumexp(logits, axis=-1, keepdims=True))
 
-        token = sample(lm.model(self.input_ids, inputs_embeds=embeddings, cache=cache))
-        for index in range(limit):
-            # Schedule the next GPU step before reading the previous token on the CPU.
-            ahead = index + 1 < limit
-            if ahead:
+        batch = embeddings.shape[0]
+        active = list(range(batch))
+        input_ids = mx.broadcast_to(self.input_ids, (batch, len(self.ids)))
+        token = sample(lm.model(input_ids, inputs_embeds=embeddings, cache=cache))
+        for step in range(max_tokens):
+            if step + 1 < max_tokens:
                 following = sample(lm.model(token[:, None], cache=cache))
                 mx.async_eval(following)
-            value = token.item()
-            yield value
-            if value == self.eos or index + 1 == limit:
-                break
+            values = token.tolist()
+            yield active, values
+            if step + 1 == max_tokens:
+                return
+            if self.eos in values:
+                keep = [i for i, value in enumerate(values) if value != self.eos]
+                if not keep:
+                    return
+                active = [active[i] for i in keep]
+                rows = mx.array(keep)
+                for layer_cache in cache:
+                    layer_cache.keys = layer_cache.keys[rows]
+                    layer_cache.values = layer_cache.values[rows]
+                following = following[rows]
             token = following
 
-    def generate(self, image, *, temperature=0.0, max_tokens=30000, seed=None):
-        """Return the generated SVG in model coordinates; accept a PIL image or path."""
+    def _tokens(self, canvas, temperature, max_tokens, seed):
+        for _, (value,) in self._decode(
+            self._embed(canvas), temperature, max_tokens, seed
+        ):
+            yield value
+
+    def _validate(self, temperature, max_tokens):
         if not math.isfinite(temperature) or not 0 <= temperature <= 2:
             raise ValueError("temperature must be between 0 and 2")
         if not isinstance(max_tokens, int) or not 1 <= max_tokens <= CONTEXT - len(
@@ -204,11 +234,21 @@ class UnlimitedSVG:
             raise ValueError(
                 f"max_tokens must be between 1 and {CONTEXT - len(self.ids)}"
             )
-        if isinstance(image, Image.Image):
-            canvas = prepare_image(image)
-        else:
-            with Image.open(image) as source:
-                canvas = prepare_image(source)
+
+    def _result(self, ids):
+        raw = self.tokenizer.decode(ids, skip_special_tokens=False)
+        match = re.search(r"<svg\b.*?</svg>", raw, re.DOTALL)
+        if match is None:
+            raise ValueError(f"Incomplete SVG after {len(ids)} tokens.")
+        svg = match.group()
+        if ET.fromstring(svg).tag not in {"svg", "{http://www.w3.org/2000/svg}svg"}:
+            raise ValueError("The model did not return an SVG root.")
+        return svg
+
+    def generate(self, image, *, temperature=0.0, max_tokens=30000, seed=None):
+        """Return and archive one SVG. Accept a Pillow image or a path."""
+        self._validate(temperature, max_tokens)
+        canvas = load_canvas(image)
         archive = GenerationArchive(self.archive_dir)
         self.last_saved_path = None
         ids = []
@@ -217,13 +257,7 @@ class UnlimitedSVG:
                 if token == self.eos:
                     break
                 ids.append(token)
-            raw = self.tokenizer.decode(ids, skip_special_tokens=False)
-            result = re.search(r"<svg\b.*?</svg>", raw, re.DOTALL)
-            if result is None:
-                raise ValueError(f"Incomplete SVG after {len(ids)} tokens.")
-            svg = result.group()
-            if ET.fromstring(svg).tag not in {"svg", "{http://www.w3.org/2000/svg}svg"}:
-                raise ValueError("The model did not return an SVG root.")
+            svg = self._result(ids)
         except KeyboardInterrupt:
             self.last_saved_path = archive.partial(
                 self.tokenizer.decode(ids, skip_special_tokens=False)
@@ -238,6 +272,58 @@ class UnlimitedSVG:
             ) from exc
         self.last_saved_path = archive.write(".svg", svg)
         return svg
+
+    def generate_batch(self, images, *, temperature=0.0, max_tokens=30000, seed=None):
+        """Decode a batch together and return one archived path per input, in order.
+
+        An unfinished image gets a recoverable partial SVG. On KeyboardInterrupt,
+        inspect last_saved_paths for completed and interrupted images.
+        """
+        self._validate(temperature, max_tokens)
+        images = list(images)
+        self.last_saved_paths = [None] * len(images)
+        if not images:
+            return []
+        archives = [GenerationArchive(self.archive_dir) for _ in images]
+        buffers = [[] for _ in images]
+
+        def finish(row):
+            try:
+                svg = self._result(buffers[row])
+            except (ValueError, ET.ParseError):
+                raw = self.tokenizer.decode(buffers[row], skip_special_tokens=False)
+                return archives[row].partial(raw)
+            return archives[row].write(".svg", svg)
+
+        try:
+            embeddings = mx.concatenate(
+                [self._embed(load_canvas(im)) for im in images], axis=0
+            )
+            for active, values in self._decode(
+                embeddings, temperature, max_tokens, seed
+            ):
+                for row, value in zip(active, values):
+                    if value == self.eos:
+                        self.last_saved_paths[row] = finish(row)
+                    else:
+                        buffers[row].append(value)
+            for row, path in enumerate(self.last_saved_paths):
+                if path is None:
+                    self.last_saved_paths[row] = finish(row)
+        except KeyboardInterrupt:
+            for row, path in enumerate(self.last_saved_paths):
+                if path is None:
+                    raw = self.tokenizer.decode(buffers[row], skip_special_tokens=False)
+                    self.last_saved_paths[row] = archives[row].partial(raw)
+            raise
+        return list(self.last_saved_paths)
+
+
+def load_canvas(image):
+    if isinstance(image, Image.Image):
+        return prepare_image(image)
+    with Image.open(image) as source:
+        return prepare_image(source)
 
 
 def prepare_image(image):

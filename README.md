@@ -32,6 +32,16 @@ Path("output.svg").write_text(svg, encoding="utf-8")
 
 Pass a path or a Pillow image. Keep one model instance for sequential requests. Repeated inputs reuse vision embeddings. Greedy decoding is the default. For sampling, set `temperature` and optionally `seed`. The default output budget is 30,000 tokens. Completed SVGs are also archived individually under `~/.local/share/unlimited-svg-mlx/generations/` (or `$XDG_DATA_HOME/unlimited-svg-mlx/generations/`). To choose another directory, pass `archive_dir=` to the constructor. Press Ctrl-C during generation to save a viewable `.partial.svg` and its exact raw prefix as `.partial.txt`. Reaching the token limit with an incomplete SVG also saves both files and raises an error. Python callers can read `model.last_saved_path` after generation or interruption.
 
+## Batch inference
+
+For several inputs, the decoder shares weight reads across active images on the GPU. Finished rows leave the batch, and each result is saved immediately. The command prints each input and its archived SVG path in input order.
+
+```sh
+unlimited-svg-mlx batch diagrams/*.png --precision q8 --batch-size 4 --output-dir results
+```
+
+In Python, `model.generate_batch([image_a, image_b])` returns a list of paths. A truncated item gets a `.partial.svg` and the generated text. A batch can produce different paths from individual greedy runs due to floating-point reductions.
+
 ## Precision and coordinates
 
 - **BF16** uses the original model weights. Routing scores and the weighted expert reduction use FP32, matching the upstream routing precision.
