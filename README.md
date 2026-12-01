@@ -9,17 +9,25 @@ Convert an image to editable SVG locally on an Apple Silicon Mac. The Python API
 Use an Apple Silicon Mac and Python 3.11 or later (tested with Python 3.12).
 
 ```sh
-python3 -m pip install git+https://github.com/Anionex/unlimited-svg-mlx.git
+python3 -m pip install https://github.com/Anionex/unlimited-svg-mlx/releases/download/v0.1.0/unlimited_svg_mlx-0.1.0-py3-none-any.whl
 unlimited-svg-mlx generate input.png -o output.svg
 unlimited-svg-mlx generate input.png -o output-q8.svg --precision q8
 ```
 
 The first invocation downloads the selected native MLX checkpoint from Hugging Face. BF16 weights occupy 6.67 GB and Q8 weights occupy 3.56 GB. Download ahead of time with `unlimited-svg-mlx fetch --precision q8`. For offline inference, add `--model-dir /path/to/checkpoint`. The loader also accepts the original Baidu checkpoint directory.
 
-| Precision | Hugging Face |
-|---|---|
-| BF16 | [anionex/Unlimited-SVG-MLX-BF16](https://huggingface.co/anionex/Unlimited-SVG-MLX-BF16) |
-| Q8 | [anionex/Unlimited-SVG-MLX-Q8](https://huggingface.co/anionex/Unlimited-SVG-MLX-Q8) |
+| Precision | Hugging Face | ModelScope |
+|---|---|---|
+| BF16 | [anionex/Unlimited-SVG-MLX-BF16](https://huggingface.co/anionex/Unlimited-SVG-MLX-BF16) | [Anionex/Unlimited-SVG-MLX-BF16](https://modelscope.cn/models/Anionex/Unlimited-SVG-MLX-BF16) |
+| Q8 | [anionex/Unlimited-SVG-MLX-Q8](https://huggingface.co/anionex/Unlimited-SVG-MLX-Q8) | [Anionex/Unlimited-SVG-MLX-Q8](https://modelscope.cn/models/Anionex/Unlimited-SVG-MLX-Q8) |
+
+For a direct ModelScope download, use `--source modelscope` on the fetch, generate or batch command, or pass `source="modelscope"` to the Python constructor. The downloader bypasses proxies in its own process. Both hubs are pinned to published checkpoint revisions.
+
+```sh
+unlimited-svg-mlx generate input.png -o output.svg --precision q8 --source modelscope
+```
+
+The [demo input](https://github.com/Anionex/unlimited-svg-mlx/blob/main/benchmarks/inputs/sample.png) produces this [editable Q8 example](https://github.com/Anionex/unlimited-svg-mlx/blob/main/examples/mountain-q8.svg) with the default greedy settings.
 
 ## Python
 

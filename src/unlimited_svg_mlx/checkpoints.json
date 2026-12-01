@@ -6,7 +6,7 @@
     },
     "modelscope": {
       "repo": "Anionex/Unlimited-SVG-MLX-BF16",
-      "revision": "master"
+      "revision": "12ec4ee1fa643c6a34077c54c36cf2c9bc82624e"
     }
   },
   "q8": {
@@ -16,7 +16,7 @@
     },
     "modelscope": {
       "repo": "Anionex/Unlimited-SVG-MLX-Q8",
-      "revision": "master"
+      "revision": "8398af21c22525be9c9edaf8643720473d6bf45c"
     }
   }
 }

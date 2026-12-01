@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="round-scene">
+      <circle cx="512" cy="512" r="408"/>
+    </clipPath>
+  </defs>
+  <g id="background">
+    <path fill="#ffffff" d="M0 0H1024V1024H0Z"/>
+  </g>
+  <g id="sky">
+    <circle cx="512" cy="512" r="408" fill="#dce4ff"/>
+  </g>
+  <g id="sun">
+    <circle cx="608" cy="322" r="92" fill="#ff914d"/>
+  </g>
+  <g id="mountains" clip-path="url(#round-scene)">
+    <g id="distant-mountain">
+      <path fill="#9382e2" d="M117 608 283 378 411 510 557 283 741 517 768 640 640 768 117 768Z"/>
+    </g>
+    <g id="snowcap">
+      <path fill="#e9e7fa" d="M243 433 283 378 339 433 309 421 294 430 281 408 270 430Z"/>
+    </g>
+    <g id="mountain-ridge">
+      <path fill="#5850b7" d="M150 701 275 594 371 645 490 493 638 650 746 510 894 653 894 920H117V701Z"/>
+    </g>
+    <g id="foreground-ridge">
+      <path fill="#35357b" d="M150 701 232 686 349 714 471 653 624 744 736 686 830 726 869 709 894 704V920H117V701Z"/>
+    </g>
+    <g id="reflective-streaks" fill="#b4a9f0">
+      <path d="M298 766H506C510 766 512 768 512 773 512 776 510 779 506 779H298C294 779 291 776 291 773 291 768 294 766 298 766Z"/>
+      <path d="M461 800H646C650 800 653 803 653 806 653 811 650 813 646 813H461C458 813 455 811 455 806 455 803 458 800 461 800Z"/>
+    </g>
+  </g>
+</svg>
