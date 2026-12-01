@@ -29,6 +29,17 @@ unlimited-svg-mlx generate input.png -o output.svg --precision q8 --source model
 
 The [demo input](https://github.com/Anionex/unlimited-svg-mlx/blob/main/benchmarks/inputs/sample.png) produces this [editable Q8 example](https://github.com/Anionex/unlimited-svg-mlx/blob/main/examples/mountain-q8.svg) with the default greedy settings.
 
+## Local Web UI
+
+Run the browser interface on your Apple Silicon Mac (no additional web dependencies):
+
+```sh
+python -m pip install -e .
+unlimited-svg-mlx web --port 7860
+```
+
+Open <http://127.0.0.1:7860>. Select or drop an image, set BF16/Q8, checkpoint source or local model directory, temperature, token budget, seed and screened/full vocabulary head. During generation, see the real token count, average decode speed, time to first token, SVG source and progressive preview. The token-budget bar is not an estimate of completion. Download the completed SVG. Stop requests are observed on the next progress update; partial generations are archived using the existing archive behavior. Only one generation runs at a time and the model is reused for matching settings. The server listens on loopback only; the model and images stay local except for checkpoint downloads.
+
 ## Python
 
 ```python
