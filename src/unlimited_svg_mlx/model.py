@@ -19,7 +19,8 @@ from tokenizers import Tokenizer
 
 from .archive import GenerationArchive, default_archive_dir
 from .head import GreedyHead
-from .weights import fetch_weights, load_weights
+from .hub import fetch_weights
+from .weights import load_weights
 
 CONTEXT = 32768
 

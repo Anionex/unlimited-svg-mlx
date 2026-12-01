@@ -75,11 +75,12 @@ class GreedyHead:
         else:
             weights = head.weight.astype(mx.float32)
         # Pack from the actual loaded weights, including Q8's rounding.
+        self.group_size = 32 if quantized else 64
         packed, scales, biases = mx.quantize(
-            weights.astype(mx.bfloat16), bits=4, group_size=32
+            weights.astype(mx.bfloat16), bits=4, group_size=self.group_size
         )
         proxy = mx.dequantize(
-            packed, scales, biases, bits=4, group_size=32, dtype=mx.float32
+            packed, scales, biases, bits=4, group_size=self.group_size, dtype=mx.float32
         )
         self.packed = packed, scales, biases
         # Cauchy-Schwarz bounds the score error by ||w - q|| * ||h||.
@@ -94,7 +95,11 @@ class GreedyHead:
         h = hidden.reshape(1280)
         proxy = (
             mx.quantized_matmul(
-                h[None], *self.packed, bits=4, group_size=32, transpose=True
+                h[None],
+                *self.packed,
+                bits=4,
+                group_size=self.group_size,
+                transpose=True,
             )
             .reshape(-1)
             .astype(mx.float32)

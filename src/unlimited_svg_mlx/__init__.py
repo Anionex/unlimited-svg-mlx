@@ -1,5 +1,11 @@
 """Native MLX inference for Baidu Unlimited-SVG."""
 
-from .model import UnlimitedSVG
-
 __all__ = ["UnlimitedSVG"]
+
+
+def __getattr__(name):
+    if name == "UnlimitedSVG":
+        from .model import UnlimitedSVG
+
+        return UnlimitedSVG
+    raise AttributeError(name)

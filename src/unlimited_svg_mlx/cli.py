@@ -2,8 +2,7 @@ import argparse
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
-from .model import UnlimitedSVG
-from .weights import fetch_weights
+from .hub import fetch_weights
 
 
 def main():
@@ -48,6 +47,8 @@ def main():
         parser.error("Input and output must be different files.")
     if args.command == "batch" and args.batch_size < 1:
         parser.error("--batch-size must be positive")
+    from .model import UnlimitedSVG
+
     model = None
     try:
         model = UnlimitedSVG(
