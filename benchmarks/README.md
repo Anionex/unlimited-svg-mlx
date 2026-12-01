@@ -20,6 +20,17 @@ Four-image time is the median of four sums of input-to-EOS wall time. This inclu
 
 [All timings, token counts and output hashes](m5-pro.jsonl) · [Test images](inputs) · [Runner](run.py)
 
+## Output-head check
+
+The cross-engine measurements used [the screened-head runtime](https://github.com/Anionex/unlimited-svg-mlx/tree/e6edaa35c616a895bdb1d7e281efd6de8ad3c64f). After normalization moved to Metal, we ran all four inputs again with both the screened and standard MLX heads. All eight image/precision pairs produced byte-identical SVGs across the two heads and matched their earlier benchmark hashes.
+
+| Weights | Screened decode | Standard decode | Screened four-image time | Standard four-image time |
+|---|---:|---:|---:|---:|
+| BF16 | 189.4 tok/s | 165.6 tok/s | 12.95 s | 14.24 s |
+| Q8 | 279.7 tok/s | 264.1 tok/s | 10.02 s | 10.36 s |
+
+The retest used one warm-up pass, then two measured screened passes and one measured standard pass. Use `--full-head` in the runner to reproduce the standard projection. [Retest timings and output hashes](head-comparison.jsonl)
+
 ## Reproduce
 
 Install each runtime in a separate environment. Anionex and fish2lab both import as `unlimited_svg_mlx`. The runner accepts a local checkpoint directory. Run from the repository root with the relevant environment's Python.
