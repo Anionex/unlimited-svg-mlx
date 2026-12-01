@@ -9,7 +9,7 @@ Convert an image to editable SVG locally on an Apple Silicon Mac. The Python API
 Use an Apple Silicon Mac and Python 3.11 or later (tested with Python 3.12).
 
 ```sh
-python3 -m pip install https://github.com/Anionex/unlimited-svg-mlx/releases/download/v0.1.0/unlimited_svg_mlx-0.1.0-py3-none-any.whl
+python3 -m pip install unlimited-svg-mlx
 unlimited-svg-mlx generate input.png -o output.svg
 unlimited-svg-mlx generate input.png -o output-q8.svg --precision q8
 ```
