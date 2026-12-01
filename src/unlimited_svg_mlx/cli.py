@@ -43,6 +43,10 @@ def main():
             seed=args.seed,
         )
         args.output.write_text(svg, encoding="utf-8")
+    except KeyboardInterrupt:
+        if "model" in locals() and model.last_saved_path:
+            parser.exit(130, f"Stopped. Partial SVG saved to {model.last_saved_path}\n")
+        parser.exit(130, "Stopped.\n")
     except (ValueError, OSError, ParseError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
     print(args.output)

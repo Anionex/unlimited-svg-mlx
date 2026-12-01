@@ -17,6 +17,7 @@ from mlx_vlm.sample_utils import make_sampler
 from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
+from .archive import GenerationArchive, default_archive_dir
 from .weights import fetch_weights, load_weights
 
 CONTEXT = 32768
@@ -77,7 +78,14 @@ class OfficialMoE(DeepseekV2MoE):
 class UnlimitedSVG:
     """A resident MLX model for sequential local image-to-SVG inference."""
 
-    def __init__(self, precision="bf16", model_dir=None, *, source="huggingface"):
+    def __init__(
+        self,
+        precision="bf16",
+        model_dir=None,
+        *,
+        source="huggingface",
+        archive_dir=None,
+    ):
         if (
             platform.system() != "Darwin"
             or platform.machine() != "arm64"
@@ -115,6 +123,10 @@ class UnlimitedSVG:
         self.input_ids = mx.array([self.ids])
         self.eos = self.tokenizer.token_to_id("<｜end▁of▁sentence｜>")
         assert self.eos == 1
+        self.archive_dir = (
+            default_archive_dir() if archive_dir is None else Path(archive_dir)
+        )
+        self.last_saved_path = None
         self.cached_key = self.cached_embeds = None
         mx.clear_cache()
 
@@ -197,20 +209,34 @@ class UnlimitedSVG:
         else:
             with Image.open(image) as source:
                 canvas = prepare_image(source)
+        archive = GenerationArchive(self.archive_dir)
+        self.last_saved_path = None
         ids = []
-        for token in self._tokens(canvas, temperature, max_tokens, seed):
-            if token == self.eos:
-                break
-            ids.append(token)
-        raw = self.tokenizer.decode(ids, skip_special_tokens=False)
-        result = re.search(r"<svg\b.*?</svg>", raw, re.DOTALL)
-        if result is None:
-            raise ValueError(
-                f"Incomplete SVG after {len(ids)} tokens. Try a larger max_tokens or a different temperature."
+        try:
+            for token in self._tokens(canvas, temperature, max_tokens, seed):
+                if token == self.eos:
+                    break
+                ids.append(token)
+            raw = self.tokenizer.decode(ids, skip_special_tokens=False)
+            result = re.search(r"<svg\b.*?</svg>", raw, re.DOTALL)
+            if result is None:
+                raise ValueError(f"Incomplete SVG after {len(ids)} tokens.")
+            svg = result.group()
+            if ET.fromstring(svg).tag not in {"svg", "{http://www.w3.org/2000/svg}svg"}:
+                raise ValueError("The model did not return an SVG root.")
+        except KeyboardInterrupt:
+            self.last_saved_path = archive.partial(
+                self.tokenizer.decode(ids, skip_special_tokens=False)
             )
-        svg = result.group()
-        if ET.fromstring(svg).tag not in {"svg", "{http://www.w3.org/2000/svg}svg"}:
-            raise ValueError("The model did not return an SVG root.")
+            raise
+        except (ValueError, ET.ParseError) as exc:
+            self.last_saved_path = archive.partial(
+                self.tokenizer.decode(ids, skip_special_tokens=False)
+            )
+            raise ValueError(
+                f"{exc} Partial generation saved to {self.last_saved_path}"
+            ) from exc
+        self.last_saved_path = archive.write(".svg", svg)
         return svg
 
 
