@@ -1,0 +1,22 @@
+{
+  "bf16": {
+    "huggingface": {
+      "repo": "anionex/Unlimited-SVG-MLX-BF16",
+      "revision": "01df200717ac283024d8143b98205a5b455d23b9"
+    },
+    "modelscope": {
+      "repo": "Anionex/Unlimited-SVG-MLX-BF16",
+      "revision": "master"
+    }
+  },
+  "q8": {
+    "huggingface": {
+      "repo": "anionex/Unlimited-SVG-MLX-Q8",
+      "revision": "2825b70df2c378b2cf2339568e9ed8731ccfa820"
+    },
+    "modelscope": {
+      "repo": "Anionex/Unlimited-SVG-MLX-Q8",
+      "revision": "master"
+    }
+  }
+}

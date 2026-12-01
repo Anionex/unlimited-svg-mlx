@@ -1,0 +1,227 @@
+"""Baidu Unlimited-SVG BF16, single-image native Metal inference."""
+
+import hashlib
+import json
+import math
+import platform
+import re
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import mlx.core as mx
+import numpy as np
+from mlx_vlm.models.cache import KVCache
+from mlx_vlm.models.deepseekocr import Model, ModelConfig, sam
+from mlx_vlm.models.deepseekocr.language import DeepseekV2MoE
+from mlx_vlm.sample_utils import make_sampler
+from PIL import Image, ImageOps
+from tokenizers import Tokenizer
+
+from .weights import fetch_weights, load_weights
+
+CONTEXT = 32768
+
+
+class GlobalAttention(sam.Attention):
+    """Bound temporary relative-position masks while attending to every key."""
+
+    def __call__(self, x):
+        batch, height, width, channels = x.shape
+        length = height * width
+        heads = self.num_heads
+        q, k, v = (
+            self.qkv(x).reshape(batch, length, 3, heads, -1).transpose(2, 0, 3, 1, 4)
+        )
+        rh, rw = sam.add_decomposed_rel_pos(
+            q.reshape(batch * heads, length, -1),
+            self.rel_pos_h,
+            self.rel_pos_w,
+            (height, width),
+            (height, width),
+        )
+        outputs = []
+        for start in range(0, length, 512):
+            end = min(length, start + 512)
+            bias = (rh[:, start:end] + rw[:, start:end]).reshape(
+                batch, heads, end - start, length
+            )
+            out = mx.fast.scaled_dot_product_attention(
+                q[:, :, start:end], k, v, scale=self.scale, mask=bias
+            )
+            mx.eval(out)
+            outputs.append(out)
+        return self.proj(
+            mx.concatenate(outputs, axis=2).transpose(0, 2, 1, 3).reshape(x.shape)
+        )
+
+
+class OfficialMoE(DeepseekV2MoE):
+    """Official router and expert reduction use float32, then restore BF16."""
+
+    def __call__(self, x):
+        scores = mx.softmax(
+            x.astype(mx.float32) @ self.gate.weight.T, axis=-1, precise=True
+        )
+        indices = mx.argpartition(-scores, kth=self.num_experts_per_tok - 1, axis=-1)[
+            ..., : self.num_experts_per_tok
+        ]
+        weights = mx.take_along_axis(scores, indices, axis=-1)
+        routed = (
+            (self.switch_mlp(x, indices) * weights[..., None])
+            .sum(axis=-2)
+            .astype(x.dtype)
+        )
+        return routed + self.shared_experts(x)
+
+
+class UnlimitedSVG:
+    """A resident MLX model for sequential local image-to-SVG inference."""
+
+    def __init__(self, precision="bf16", model_dir=None, *, source="huggingface"):
+        if (
+            platform.system() != "Darwin"
+            or platform.machine() != "arm64"
+            or not mx.metal.is_available()
+        ):
+            raise RuntimeError(
+                "Unlimited-SVG MLX requires an Apple Silicon Mac with Metal."
+            )
+        if precision not in {"bf16", "q8"}:
+            raise ValueError("precision must be 'bf16' or 'q8'")
+        model_dir = (
+            Path(model_dir).expanduser()
+            if model_dir is not None
+            else fetch_weights(precision, source)
+        )
+        config = ModelConfig.from_dict(
+            json.loads((model_dir / "config.json").read_text())
+        )
+        config.vision_config.layer_norm_eps = 1e-5
+        self.model = Model(config)
+        load_weights(self.model, model_dir, precision)
+        self.model.eval()
+        for block in self.model.sam_model.blocks:
+            if block.window_size == 0:
+                block.attn.__class__ = GlobalAttention
+        for layer in self.model.layers:
+            if isinstance(layer.mlp, DeepseekV2MoE):
+                layer.mlp.__class__ = OfficialMoE
+                layer.mlp.gate.weight = layer.mlp.gate.weight.astype(mx.float32)
+        mx.eval(self.model.parameters())
+        self.tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
+        assert self.tokenizer.token_to_id("<image>") == 128815
+        suffix = self.tokenizer.encode(" SVG:", add_special_tokens=False).ids
+        self.ids = [0] + [128815] * (32 * 33 + 1) + suffix
+        self.input_ids = mx.array([self.ids])
+        self.eos = self.tokenizer.token_to_id("<｜end▁of▁sentence｜>")
+        assert self.eos == 1
+        self.cached_key = self.cached_embeds = None
+        mx.clear_cache()
+
+    def _embed(self, canvas):
+        key = hashlib.sha256(canvas.tobytes()).digest()
+        if self.cached_key == key:
+            return self.cached_embeds
+        pixels = np.asarray(canvas, dtype=np.float32) / 255
+        image = mx.array((pixels - 0.5) / 0.5).astype(mx.bfloat16)[None]
+        model = self.model
+        sam_features = model.sam_model(image)
+        clip_features = model.vision_model(image, sam_features)
+        features = model.projector(
+            mx.concatenate(
+                [clip_features[:, 1:], sam_features.reshape(1, 1024, -1)], axis=-1
+            )
+        )
+        rows = mx.concatenate(
+            [
+                features.reshape(32, 32, -1),
+                mx.broadcast_to(model.image_newline, (32, 1, 1280)),
+            ],
+            axis=1,
+        )
+        embed_tokens = model.language_model.model.embed_tokens
+        embeddings = mx.concatenate(
+            [
+                embed_tokens(self.input_ids[:, :1]),
+                rows.reshape(1, 1056, -1),
+                model.view_separator.reshape(1, 1, -1),
+                embed_tokens(self.input_ids[:, 1058:]),
+            ],
+            axis=1,
+        )
+        mx.eval(embeddings)
+        self.cached_key, self.cached_embeds = key, embeddings
+        mx.clear_cache()
+        return embeddings
+
+    def _tokens(self, canvas, temperature, max_tokens, seed):
+        embeddings = self._embed(canvas)
+        lm = self.model.language_model
+        cache = [KVCache() for _ in self.model.layers]
+        sampler = make_sampler(temp=temperature)
+        if seed is not None:
+            mx.random.seed(seed % 2**32)
+        limit = max_tokens
+
+        def sample(hidden):
+            logits = lm.lm_head(hidden[:, -1]).astype(mx.float32)
+            if temperature > 0:
+                logits = logits - mx.logsumexp(logits, axis=-1, keepdims=True)
+            return sampler(logits)
+
+        token = sample(lm.model(self.input_ids, inputs_embeds=embeddings, cache=cache))
+        for index in range(limit):
+            # Schedule the next GPU step before reading the previous token on the CPU.
+            ahead = index + 1 < limit
+            if ahead:
+                following = sample(lm.model(token[:, None], cache=cache))
+                mx.async_eval(following)
+            value = token.item()
+            yield value
+            if value == self.eos or index + 1 == limit:
+                break
+            token = following
+
+    def generate(self, image, *, temperature=0.0, max_tokens=30000, seed=None):
+        """Return the generated SVG in model coordinates; accept a PIL image or path."""
+        if not math.isfinite(temperature) or not 0 <= temperature <= 2:
+            raise ValueError("temperature must be between 0 and 2")
+        if not isinstance(max_tokens, int) or not 1 <= max_tokens <= CONTEXT - len(
+            self.ids
+        ):
+            raise ValueError(
+                f"max_tokens must be between 1 and {CONTEXT - len(self.ids)}"
+            )
+        if isinstance(image, Image.Image):
+            canvas = prepare_image(image)
+        else:
+            with Image.open(image) as source:
+                canvas = prepare_image(source)
+        ids = []
+        for token in self._tokens(canvas, temperature, max_tokens, seed):
+            if token == self.eos:
+                break
+            ids.append(token)
+        raw = self.tokenizer.decode(ids, skip_special_tokens=False)
+        result = re.search(r"<svg\b.*?</svg>", raw, re.DOTALL)
+        if result is None:
+            raise ValueError(
+                f"Incomplete SVG after {len(ids)} tokens. Try a larger max_tokens or a different temperature."
+            )
+        svg = result.group()
+        if ET.fromstring(svg).tag not in {"svg", "{http://www.w3.org/2000/svg}svg"}:
+            raise ValueError("The model did not return an SVG root.")
+        return svg
+
+
+def prepare_image(image):
+    rgba = ImageOps.exif_transpose(image).convert("RGBA")
+    rgb = Image.new("RGB", rgba.size, "white")
+    rgb.paste(rgba, mask=rgba.getchannel("A"))
+    width, height = rgb.size
+    scale = 2048 / max(width, height)
+    size = max(1, round(width * scale)), max(1, round(height * scale))
+    fitted = rgb.resize(size, Image.Resampling.BICUBIC)
+    canvas = Image.new("RGB", (2048, 2048), (127, 127, 127))
+    canvas.paste(fitted, (round((2048 - size[0]) / 2), round((2048 - size[1]) / 2)))
+    return canvas
