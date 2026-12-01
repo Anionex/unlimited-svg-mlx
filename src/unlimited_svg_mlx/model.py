@@ -25,6 +25,11 @@ from .weights import load_weights
 CONTEXT = 32768
 
 
+@mx.compile
+def normalize_pixels(pixels):
+    return ((pixels.astype(mx.float32) / 255.0 - 0.5) * 2.0).astype(mx.bfloat16)
+
+
 class GlobalAttention(sam.Attention):
     """Bound temporary relative-position masks while attending to every key."""
 
@@ -139,11 +144,11 @@ class UnlimitedSVG:
         mx.clear_cache()
 
     def _embed(self, canvas):
-        key = hashlib.sha256(canvas.tobytes()).digest()
+        pixels = np.asarray(canvas)
+        key = hashlib.sha256(pixels).digest()
         if self.cached_key == key:
             return self.cached_embeds
-        pixels = np.asarray(canvas, dtype=np.float32) / 255
-        image = mx.array((pixels - 0.5) / 0.5).astype(mx.bfloat16)[None]
+        image = normalize_pixels(mx.array(pixels))[None]
         model = self.model
         sam_features = model.sam_model(image)
         clip_features = model.vision_model(image, sam_features)
@@ -328,13 +333,17 @@ def load_canvas(image):
 
 
 def prepare_image(image):
-    rgba = ImageOps.exif_transpose(image).convert("RGBA")
-    rgb = Image.new("RGB", rgba.size, "white")
-    rgb.paste(rgba, mask=rgba.getchannel("A"))
+    rgb = ImageOps.exif_transpose(image)
+    if rgb.mode != "RGB":
+        rgba = rgb.convert("RGBA")
+        rgb = Image.new("RGB", rgba.size, "white")
+        rgb.paste(rgba, mask=rgba.getchannel("A"))
     width, height = rgb.size
     scale = 2048 / max(width, height)
     size = max(1, round(width * scale)), max(1, round(height * scale))
-    fitted = rgb.resize(size, Image.Resampling.BICUBIC)
+    fitted = rgb if size == rgb.size else rgb.resize(size, Image.Resampling.BICUBIC)
+    if size == (2048, 2048):
+        return fitted
     canvas = Image.new("RGB", (2048, 2048), (127, 127, 127))
     canvas.paste(fitted, (round((2048 - size[0]) / 2), round((2048 - size[1]) / 2)))
     return canvas
