@@ -48,6 +48,8 @@ In Python, `model.generate_batch([image_a, image_b])` returns a list of paths. A
 - **Q8** uses 8-bit MLX affine weights (groups of 64) for eligible linear projections, routed experts and the token embedding. Activations, convolutions and positional embeddings retain their floating-point precision. Q8 can change the generated paths.
 - Both modes use a single 2048 × 2048 global view. Images are EXIF-oriented, composited onto white, resized to fit and centered on gray. The exported SVG uses the coordinates emitted by the model, which can include the padded area.
 
+Single-image greedy decoding computes a Q4 score estimate and uses per-row weight residual norms to screen vocabulary candidates. Metal then rescores the surviving rows with the selected BF16 or Q8 weights. The Q4 table is an auxiliary index built in memory. Sampling uses the full vocabulary projection. To use the standard MLX projection for greedy decoding, pass `--full-head` or `UnlimitedSVG(screened_head=False)`.
+
 The runtime reuses [MLX-VLM's DeepSeek-OCR components](https://github.com/Neywa-Labs/mlx-vlm/tree/main/mlx_vlm/models/deepseekocr), applies the checkpoint-specific routing and image layout, chunks global SAM attention, and overlaps next-token GPU execution with CPU readback.
 
 [Official checkpoint and model license](https://huggingface.co/baidu/Unlimited-SVG/tree/b75458ab68df9088cbb3ad64db7ea59ac6d062d6) · [Baidu reference implementation](https://github.com/baidu/Unlimited-SVG)

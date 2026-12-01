@@ -7,6 +7,8 @@ name = "unlimited-svg-mlx"
 version = "0.1.0"
 description = "Convert images to editable SVGs locally on Apple Silicon with BF16 or Q8 MLX inference"
 readme = "README.md"
+authors = [{name = "Anionex"}]
+keywords = ["svg", "vectorization", "mlx", "apple-silicon", "image-to-svg"]
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -26,6 +28,9 @@ unlimited-svg-mlx = "unlimited_svg_mlx.cli:main"
 [project.urls]
 Source = "https://github.com/Anionex/unlimited-svg-mlx"
 Issues = "https://github.com/Anionex/unlimited-svg-mlx/issues"
+Benchmarks = "https://github.com/Anionex/unlimited-svg-mlx/tree/main/benchmarks"
+"BF16 weights" = "https://huggingface.co/anionex/Unlimited-SVG-MLX-BF16"
+"Q8 weights" = "https://huggingface.co/anionex/Unlimited-SVG-MLX-Q8"
 
 [tool.setuptools.packages.find]
 where = ["src"]
