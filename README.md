@@ -2,6 +2,8 @@
 
 Convert an image to editable SVG locally on an Apple Silicon Mac. The Python API and CLI run Baidu's Unlimited-SVG vision encoder and mixture-of-experts decoder on the Metal GPU with MLX.
 
+**Fastest tested MLX engine on our four-image Apple M5 Pro benchmark in BF16 and Q8.** With a warm model and fresh image encoding, the four images took **12.86 s in BF16** and **10.10 s in Q8**. The next-fastest implementations took 14.87 s and 10.40 s, respectively. Median decode speed was 192.0 and 278.4 tokens/s. All 32 measured Anionex outputs parsed as SVG. [Hardware, comparison engines, image quality and raw timings](https://github.com/Anionex/unlimited-svg-mlx/tree/main/benchmarks)
+
 ## Quick start
 
 Use an Apple Silicon Mac and Python 3.11 or later (tested with Python 3.12).
