@@ -8,6 +8,8 @@ from .hub import fetch_weights
 def main():
     parser = argparse.ArgumentParser(description="Run Unlimited-SVG on Apple Silicon")
     commands = parser.add_subparsers(dest="command", required=True)
+    web = commands.add_parser("web", help="open the local image-to-SVG web interface")
+    web.add_argument("--port", type=int, default=7860)
     fetch = commands.add_parser("fetch", help="download the selected MLX checkpoint")
     generate = commands.add_parser("generate", help="vectorize an image")
     generate.add_argument("image", type=Path)
@@ -36,6 +38,11 @@ def main():
         command.add_argument("--max-tokens", type=int, default=30000)
         command.add_argument("--seed", type=int)
     args = parser.parse_args()
+    if args.command == "web":
+        from .web import serve
+
+        serve(args.port)
+        return
     if args.command == "fetch":
         print(fetch_weights(args.precision, args.source))
         return
