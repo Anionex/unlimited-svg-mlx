@@ -42,6 +42,10 @@ python benchmarks/run.py anionex q8 --model-dir /path/to/native-q8 \
 
 Use `fish2lab` with its original Baidu checkpoint, or `xylolabs` and `dennny123` with their own downloaded checkpoints and published inference scripts. Use `--save-dir results` to retain the first measured output for each image. Record two runs in opposite engine order. Model initialization and upstream informational messages go to standard error.
 
+## Sampled photograph
+
+A separate smoke test used the 512 × 512 NASA astronaut image included in `skimage.data`, temperature 0.6, seed 42 and a 30,000-token limit. Q8 produced a valid 38,386-byte SVG in 86.2 seconds. BF16 emitted a mismatched closing tag after 101.0 seconds. The runtime preserved the raw text and a viewable partial SVG. Photo sampling uses the full vocabulary and is outside the four-image greedy speed ranking.
+
 ## Implementations
 
 - [Anionex runtime](https://github.com/Anionex/unlimited-svg-mlx), native BF16 and group-64 affine Q8. The Q8 checkpoint quantizes eligible vision and language projections and the language embedding.
