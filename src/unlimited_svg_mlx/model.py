@@ -5,6 +5,7 @@ import json
 import math
 import platform
 import re
+import time
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -251,18 +252,50 @@ class UnlimitedSVG:
             raise ValueError("The model did not return an SVG root.")
         return svg
 
-    def generate(self, image, *, temperature=0.0, max_tokens=30000, seed=None):
-        """Return and archive one SVG. Accept a Pillow image or a path."""
+    def generate(
+        self, image, *, temperature=0.0, max_tokens=30000, seed=None, progress=None
+    ):
+        """Return and archive one SVG. Accept a Pillow image or a path.
+
+        If supplied, progress receives a dictionary of real token counts, timing
+        and the decoded prefix at most about five times per second (plus the
+        first and final update). Raising KeyboardInterrupt saves the prefix.
+        """
         self._validate(temperature, max_tokens)
         canvas = load_canvas(image)
         archive = GenerationArchive(self.archive_dir)
         self.last_saved_path = None
         ids = []
+        started = time.perf_counter() if progress is not None else None
+        first = last = None
+        last_count = 0
+
+        def report(now):
+            nonlocal last, last_count
+            elapsed = now - first if first is not None else 0.0
+            progress({
+                "tokens": len(ids),
+                "max_tokens": max_tokens,
+                "elapsed": now - started,
+                "ttft": first - started if first is not None else None,
+                "tokens_per_second": (len(ids) - 1) / elapsed if elapsed > 0 else 0.0,
+                "text": self.tokenizer.decode(ids, skip_special_tokens=False),
+            })
+            last, last_count = now, len(ids)
+
         try:
             for token in self._tokens(canvas, temperature, max_tokens, seed):
                 if token == self.eos:
                     break
                 ids.append(token)
+                if progress is not None:
+                    now = time.perf_counter()
+                    if first is None:
+                        first = now
+                    if last is None or now - last >= 0.2:
+                        report(now)
+            if progress is not None and len(ids) != last_count:
+                report(time.perf_counter())
             svg = self._result(ids)
         except KeyboardInterrupt:
             self.last_saved_path = archive.partial(

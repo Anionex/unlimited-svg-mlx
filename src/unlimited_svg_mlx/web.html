@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unlimited SVG · Studio</title>
+<style>
+:root { color-scheme:dark; --bg:#11131a; --panel:#1a1e28; --line:#303846; --muted:#a4aabe; --text:#f1f3fa; --accent:#b2f77c; font:14px system-ui,-apple-system,sans-serif }
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}header{display:flex;justify-content:space-between;align-items:center;padding:24px 32px;border-bottom:1px solid var(--line)}h1{font-size:21px;letter-spacing:-.7px;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:12px}.local{color:var(--accent);font-size:12px}.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;max-width:1600px;margin:auto;padding:20px}.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}.controls{align-self:start;display:grid;gap:15px}h2{font-size:15px;margin:0 0 12px}label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:#141821;color:var(--text);padding:10px}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.drop{display:grid;place-items:center;min-height:130px;text-align:center;border:1px dashed #5c687e;border-radius:14px;cursor:pointer;padding:12px;gap:6px;background:#141821}.drop.drag{border-color:var(--accent);background:#263526}.drop strong{color:var(--text)}.drop small,#filename{color:var(--muted);overflow-wrap:anywhere}.drop input{display:none}.check{display:flex;gap:8px;align-items:center;line-height:1.4}.check input{accent-color:var(--accent)}button{border:0;border-radius:12px;padding:12px 14px;background:var(--accent);color:#13200c;font-weight:700;cursor:pointer}button.secondary{background:#303846;color:var(--text)}button:disabled{opacity:.45;cursor:not-allowed}.workspace{display:grid;gap:16px;min-width:0}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{padding:14px;border:1px solid var(--line);border-radius:13px;background:#151923}.metric small{display:block;color:var(--muted);font-size:12px}.metric b{display:block;font-size:27px;letter-spacing:-1px;margin-top:4px;font-variant-numeric:tabular-nums}.metric b span{font-size:13px;color:var(--muted);letter-spacing:0}.progress-header{display:flex;justify-content:space-between;gap:8px;margin:16px 0 8px;color:var(--muted);font-size:12px}progress{width:100%;height:7px;accent-color:var(--accent)}#status{min-height:20px;margin:12px 0 0;color:var(--muted);overflow-wrap:anywhere}.previews{display:grid;grid-template-columns:1fr 1fr;gap:12px}.preview{position:relative;min-height:300px;aspect-ratio:1;display:grid;place-items:center;overflow:hidden;border-radius:13px;border:1px solid var(--line);background:repeating-conic-gradient(#282d36 0% 25%,#222731 0% 50%) 0 0/20px 20px}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}.preview .placeholder{color:var(--muted);text-align:center;padding:20px}.preview img[hidden],.placeholder[hidden]{display:none}textarea{display:block;width:100%;height:220px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:#101319;color:#d6e5d4;padding:12px;font:12px/1.5 ui-monospace,SFMono-Regular,monospace;white-space:pre;overflow:auto}.code-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.code-header h2{margin:0}.code-header button{padding:8px 12px;font-size:12px}#archive{font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:0}@media(max-width:850px){.layout{grid-template-columns:1fr;padding:12px}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.controls h2,.controls .drop,.controls .buttons,.controls .full{grid-column:1/-1}.preview{min-height:170px}header{padding:18px}.metric b{font-size:22px}}@media(max-width:480px){.previews{grid-template-columns:1fr}.metrics{gap:6px}.metric{padding:9px}.metric b{font-size:18px}}
+</style>
+</head>
+<body>
+<header><div><h1>Unlimited SVG <span style="color:var(--accent)">/</span> Studio</h1><p>Image to editable vector · MLX on Apple Silicon</p></div><span class="local">● LOCAL</span></header>
+<main class="layout">
+<section class="card controls" aria-label="Settings">
+<h2>Image &amp; inference</h2>
+<label class="drop" id="drop" for="file"><input id="file" type="file" accept="image/*"><strong>Choose an image</strong><small>or drop it here · max 32 MB</small><span id="filename"></span></label>
+<div class="row"><div><label for="precision">Precision</label><select id="precision"><option value="q8">Q8 · faster</option><option value="bf16">BF16</option></select></div><div><label for="source">Checkpoint</label><select id="source"><option>huggingface</option><option>modelscope</option></select></div></div>
+<div class="full"><label for="model_dir">Local model folder (optional)</label><input id="model_dir" placeholder="~/models/checkpoint"></div>
+<div class="row"><div><label for="temperature">Temperature</label><input type="number" min="0" max="2" step=".1" value="0" id="temperature"></div><div><label for="seed">Seed (optional)</label><input type="number" step="1" id="seed" placeholder="Random"></div></div>
+<div><label for="max_tokens">Maximum tokens</label><input type="number" min="1" max="32768" step="1" value="30000" id="max_tokens"></div>
+<label class="check full"><input id="screened_head" type="checkbox" checked> Use fast screened vocabulary head for greedy decoding</label>
+<div class="buttons row"><button id="generate" disabled>Generate SVG</button><button id="stop" class="secondary" disabled>Stop</button></div>
+</section>
+<section class="workspace">
+<section class="card">
+<h2>Live generation</h2>
+<div class="metrics"><div class="metric"><small>Generated tokens</small><b id="tokens">0</b></div><div class="metric"><small>Decode speed</small><b><span id="speed" style="font-size:inherit;color:inherit">—</span> <span>tok/s</span></b></div><div class="metric"><small>First token</small><b><span id="ttft" style="font-size:inherit;color:inherit">—</span> <span>s</span></b></div></div>
+<div class="progress-header"><span>Token budget (not estimated completion)</span><span id="budget">0 / 30,000</span></div>
+<progress id="progress" value="0" max="30000"></progress>
+<p id="status" role="status" aria-live="polite">Choose an image to begin.</p>
+</section>
+<section class="card"><div class="previews">
+<div><h2>Original</h2><div class="preview"><span class="placeholder" id="sourceEmpty">No image selected</span><img id="sourcePreview" alt="Original image" hidden></div></div>
+<div><h2>Vector preview</h2><div class="preview"><span class="placeholder" id="vectorEmpty">Generated SVG appears here</span><img id="vectorPreview" alt="Generated vector preview" hidden></div></div>
+</div></section>
+<section class="card"><div class="code-header"><h2>SVG source</h2><button class="secondary" id="download" disabled>Download SVG</button></div><p id="archive"></p><textarea id="code" readonly spellcheck="false" aria-label="Generated SVG source" placeholder="Streaming SVG output…"></textarea></section>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let selected = null, controller = null, sourceURL = null, vectorURL = null, output = null;
+const optionIds = ["precision","source","model_dir","temperature","max_tokens","seed","screened_head"];
+function status(text) { $("status").textContent = text; }
+function preview(svg) {
+  if (!svg) return;
+  const next = URL.createObjectURL(new Blob([svg], {type:"image/svg+xml"}));
+  if (vectorURL) URL.revokeObjectURL(vectorURL);
+  vectorURL = next; $("vectorPreview").src = next;
+  $("vectorPreview").hidden = false; $("vectorEmpty").hidden = true;
+}
+function resetOutput() {
+  output = null; $("download").disabled = true;
+  $("code").value = ""; $("archive").textContent = ""; $("tokens").textContent = "0";
+  $("speed").textContent = "—"; $("ttft").textContent = "—";
+  $("progress").value = 0; $("progress").max = Number($("max_tokens").value) || 30000;
+  $("budget").textContent = "0 / " + $("progress").max.toLocaleString();
+  $("vectorPreview").hidden = true; $("vectorPreview").removeAttribute("src"); $("vectorEmpty").hidden = false;
+  if (vectorURL) URL.revokeObjectURL(vectorURL); vectorURL = null;
+}
+function choose(file) {
+  if (controller) return;
+  selected = null;
+  $("generate").disabled = true;
+  $("sourcePreview").hidden = true; $("sourcePreview").removeAttribute("src"); $("sourceEmpty").hidden = false;
+  if (sourceURL) URL.revokeObjectURL(sourceURL); sourceURL = null;
+  $("filename").textContent = ""; resetOutput();
+  if (!file) { status("Choose an image to begin."); return; }
+  if (!file.size || file.size > 32 * 1024 * 1024) { status("Choose an image smaller than 32 MB."); return; }
+  selected = file; $("filename").textContent = file.name;
+  sourceURL = URL.createObjectURL(file);
+  $("sourcePreview").src = sourceURL; $("sourcePreview").hidden = false; $("sourceEmpty").hidden = true;
+  $("generate").disabled = false; status("Ready to vectorize.");
+}
+$("file").addEventListener("change", e => choose(e.target.files[0]));
+const drop = $("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); if (!controller) drop.classList.add("drag"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("drag"); choose(e.dataTransfer.files[0]); });
+function options() {
+  for (const id of ["temperature","max_tokens","seed"]) {
+    if (!$(id).checkValidity()) throw new Error("Invalid value for " + id.replaceAll("_", " ") + ".");
+  }
+  const params = new URLSearchParams();
+  for (const id of optionIds) params.set(id, id === "screened_head" ? String($(id).checked) : $(id).value);
+  return params;
+}
+function running(value) {
+  $("generate").disabled = value || !selected; $("stop").disabled = !value;
+  $("file").disabled = value; for (const id of optionIds) $(id).disabled = value;
+}
+function onEvent(data) {
+  if (data.type === "status") {
+    status(data.stage === "loading" ? (data.cached ? "Reusing loaded model…" : "Loading model / downloading checkpoint if needed…") : "Encoding image and preparing first token…");
+  } else if (data.type === "progress") {
+    $("tokens").textContent = data.tokens.toLocaleString();
+    $("speed").textContent = data.tokens_per_second > 0 ? data.tokens_per_second.toFixed(1) : "—";
+    $("ttft").textContent = data.ttft == null ? "—" : data.ttft.toFixed(2);
+    $("progress").max = data.max_tokens; $("progress").value = data.tokens;
+    $("budget").textContent = data.tokens.toLocaleString() + " / " + data.max_tokens.toLocaleString();
+    $("code").value = data.text; $("code").scrollTop = $("code").scrollHeight;
+    preview(data.preview); status("Generating · " + data.elapsed.toFixed(1) + " s");
+  } else if (data.type === "complete") {
+    output = data.svg; $("code").value = output; preview(output);
+    $("download").disabled = false; $("archive").textContent = data.archive ? "Saved locally: " + data.archive : "";
+    status("Complete · " + data.total_seconds.toFixed(1) + " s total");
+  } else if (data.type === "error") {
+    status(data.message); throw new Error(data.message);
+  }
+}
+$("generate").addEventListener("click", async () => {
+  if (!selected || controller) return;
+  let params;
+  try { params = options(); } catch (error) { status(error.message); return; }
+  resetOutput(); controller = new AbortController(); running(true);
+  status("Uploading image to local inference server…");
+  try {
+    const response = await fetch("/generate?" + params, {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:selected,signal:controller.signal});
+    if (!response.ok) throw new Error(await response.text());
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const {done,value} = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), {stream:!done});
+      let newline;
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0,newline); buffer = buffer.slice(newline+1);
+        if (line.trim()) onEvent(JSON.parse(line));
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) onEvent(JSON.parse(buffer));
+    if (!output) throw new Error("Generation ended without a complete SVG. Check the server output.");
+  } catch (error) {
+    status(error.name === "AbortError" ? "Stop requested. The server will archive the partial output on its next update." : error.message);
+  } finally {
+    controller = null; running(false);
+  }
+});
+$("stop").addEventListener("click", () => controller?.abort());
+$("download").addEventListener("click", () => {
+  if (!output) return;
+  const url = URL.createObjectURL(new Blob([output], {type:"image/svg+xml"}));
+  const a = document.createElement("a"); a.href = url;
+  a.download = (selected?.name || "vector").replace(/\.[^.]+$/, "") + ".svg";
+  a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</body>
+</html>
