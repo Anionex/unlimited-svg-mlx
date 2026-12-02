@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "unlimited-svg-mlx"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert images to editable SVGs locally on Apple Silicon with BF16 or Q8 MLX inference"
 readme = "README.md"
 authors = [{name = "Anionex"}]
