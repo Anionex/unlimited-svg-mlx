@@ -4,45 +4,346 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unlimited SVG · Studio</title>
+<script>
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+const themeKey = "unlimited-svg-theme";
+let chosenTheme;
+try { chosenTheme = localStorage.getItem(themeKey); } catch {}
+function applyTheme() {
+  const theme = chosenTheme === "light" || chosenTheme === "dark"
+    ? chosenTheme : (systemTheme.matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+}
+applyTheme();
+</script>
 <style>
-:root { color-scheme:dark; --bg:#11131a; --panel:#1a1e28; --line:#303846; --muted:#a4aabe; --text:#f1f3fa; --accent:#b2f77c; font:14px system-ui,-apple-system,sans-serif }
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}header{display:flex;justify-content:space-between;align-items:center;padding:24px 32px;border-bottom:1px solid var(--line)}h1{font-size:21px;letter-spacing:-.7px;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:12px}.local{color:var(--accent);font-size:12px}.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;max-width:1600px;margin:auto;padding:20px}.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}.controls{align-self:start;display:grid;gap:15px}h2{font-size:15px;margin:0 0 12px}label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:#141821;color:var(--text);padding:10px}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.drop{display:grid;place-items:center;min-height:130px;text-align:center;border:1px dashed #5c687e;border-radius:14px;cursor:pointer;padding:12px;gap:6px;background:#141821}.drop.drag{border-color:var(--accent);background:#263526}.drop strong{color:var(--text)}.drop small,#filename{color:var(--muted);overflow-wrap:anywhere}.drop input{display:none}.check{display:flex;gap:8px;align-items:center;line-height:1.4}.check input{accent-color:var(--accent)}button{border:0;border-radius:12px;padding:12px 14px;background:var(--accent);color:#13200c;font-weight:700;cursor:pointer}button.secondary{background:#303846;color:var(--text)}button:disabled{opacity:.45;cursor:not-allowed}.workspace{display:grid;gap:16px;min-width:0}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{padding:14px;border:1px solid var(--line);border-radius:13px;background:#151923}.metric small{display:block;color:var(--muted);font-size:12px}.metric b{display:block;font-size:27px;letter-spacing:-1px;margin-top:4px;font-variant-numeric:tabular-nums}.metric b span{font-size:13px;color:var(--muted);letter-spacing:0}.progress-header{display:flex;justify-content:space-between;gap:8px;margin:16px 0 8px;color:var(--muted);font-size:12px}progress{width:100%;height:7px;accent-color:var(--accent)}#status{min-height:20px;margin:12px 0 0;color:var(--muted);overflow-wrap:anywhere}.previews{display:grid;grid-template-columns:1fr 1fr;gap:12px}.preview{position:relative;min-height:300px;aspect-ratio:1;display:grid;place-items:center;overflow:hidden;border-radius:13px;border:1px solid var(--line);background:repeating-conic-gradient(#282d36 0% 25%,#222731 0% 50%) 0 0/20px 20px}.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}.preview .placeholder{color:var(--muted);text-align:center;padding:20px}.preview img[hidden],.placeholder[hidden]{display:none}textarea{display:block;width:100%;height:220px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:#101319;color:#d6e5d4;padding:12px;font:12px/1.5 ui-monospace,SFMono-Regular,monospace;white-space:pre;overflow:auto}.code-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.code-header h2{margin:0}.code-header button{padding:8px 12px;font-size:12px}#archive{font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:0}@media(max-width:850px){.layout{grid-template-columns:1fr;padding:12px}.controls{grid-template-columns:repeat(2,minmax(0,1fr))}.controls h2,.controls .drop,.controls .buttons,.controls .full{grid-column:1/-1}.preview{min-height:170px}header{padding:18px}.metric b{font-size:22px}}@media(max-width:480px){.previews{grid-template-columns:1fr}.metrics{gap:6px}.metric{padding:9px}.metric b{font-size:18px}}
+:root {
+  color-scheme: dark;
+  --paper:#111725; --panel:#192234; --ink:#f1f4fa; --quiet:#b1bdd2; --rule:#3b4860;
+  --board:#282828; --well:#202020; --mark:#abc2ff; --mark-ink:#10244e;
+  --accent:#a0bcff; --primary:#abc2ff; --on-primary:#10244e; --action-hover:#c4d5ff;
+  --hover:#273650; --outline:#8392af; --code:#d0dfff;
+  font: 15px/1.45 "Avenir Next", "Trebuchet MS", sans-serif;
+  color:var(--ink); background:var(--paper); accent-color:var(--accent);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --paper:#f8f9fc; --panel:#fff; --ink:#182237; --quiet:#505e76; --rule:#c9d1de;
+  --board:#ededed; --well:#f4f4f4; --mark:#d6e1ff; --mark-ink:#203e92;
+  --accent:#284eae; --primary:#254db3; --on-primary:#fff; --action-hover:#183c98;
+  --hover:#e6ecfa; --outline:#77849c; --code:#283f75;
+}
+* { box-sizing:border-box; }
+body,h1,h2,h3,p { margin:0; }
+[hidden] { display:none !important; }
+::selection { background:var(--mark); color:var(--mark-ink); }
+:focus-visible, .input-canvas:has(#file:focus-visible) { outline:2px solid var(--accent); outline-offset:3px; }
+.shell { width:min(100% - clamp(32px, 7vw, 112px), 1600px); margin-inline:auto; }
+.topbar { border-bottom:1px solid var(--rule); }
+.bar-inner,.actions,.pane-head,.commandbar,.check,.local { display:flex; align-items:center; }
+.bar-inner { min-height:74px; gap:12px; }
+.brand-mark { display:grid; place-items:center; width:39px; height:39px; background:var(--mark); color:var(--mark-ink); border-radius:9px; }
+.brand-mark svg { width:32px; height:32px; }
+h1 { font-size:22px; font-weight:650; letter-spacing:-.045em; }
+h1 em { margin-left:3px; font:italic 23px Baskerville, Georgia, serif; color:var(--quiet); }
+.local { margin-left:auto; gap:8px; color:var(--quiet); font-size:13px; font-weight:550; white-space:nowrap; }
+.local::before { content:""; width:7px; height:7px; background:var(--accent); border-radius:50%; }
+.icon,.upload { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+button,select,input { font:inherit; }
+button,.replace { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:7px 15px; border:1px solid var(--rule); border-radius:6px; background:transparent; color:var(--ink); cursor:pointer; font-size:14px; font-weight:600; transition:background-color .14s, border-color .14s; }
+button:enabled:hover,.replace:hover { background:var(--hover); border-color:var(--outline); }
+button:disabled { cursor:default; color:var(--quiet); opacity:.58; }
+#theme-toggle { border:0; width:42px; padding:0; }
+:root[data-theme="dark"] .moon,:root[data-theme="light"] .sun { display:none; }
+main { padding-bottom:36px; }
+.commandbar { justify-content:space-between; gap:18px; padding:clamp(22px,3.3vh,38px) 0 22px; }
+.work-title { min-width:0; }
+h2 { font:normal clamp(34px,3.1vw,52px)/1.07 Baskerville, Georgia, serif; letter-spacing:-.035em; }
+#filename { display:block; margin-top:4px; font-size:13px; color:var(--quiet); overflow-wrap:anywhere; }
+#filename:empty,#archive:empty { display:none; }
+.actions { gap:7px; flex:none; }
+#generate { background:var(--primary); color:var(--on-primary); border-color:transparent; }
+#generate:enabled:hover { background:var(--action-hover); }
+#generate:disabled { opacity:1; background:var(--hover); color:var(--quiet); border-color:var(--rule); }
+#stop:disabled { display:none; }
+#settings-toggle[aria-expanded=true] { background:var(--hover); border-color:var(--outline); }
+#settings { display:grid; grid-template-columns:1fr 1.35fr; gap:clamp(18px,4vw,60px); padding:18px 22px; margin-bottom:22px; border:1px solid var(--rule); border-radius:8px; background:var(--panel); animation:appear .16s ease-out; }
+fieldset { min-width:0; border:0; margin:0; padding:0; }
+legend,h3 { padding:0; font-weight:650; font-size:16px; letter-spacing:-.02em; }
+legend { margin-bottom:10px; }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; }
+.fields > div { min-width:0; }
+.full { grid-column:1/-1; }
+.fields label { display:block; margin:0 0 4px; font-size:13px; }
+.optional,.hint,small,.unit { font-size:12px; color:var(--quiet); }
+.fields input,select { width:100%; min-width:0; height:40px; padding:6px 11px; border:1px solid var(--outline); border-radius:5px; background:var(--paper); color:var(--ink); }
+.fields input::placeholder,textarea::placeholder { color:var(--quiet); }
+select { appearance:none; padding-right:27px; }
+.fields div:has(select) { position:relative; }
+.fields div:has(select)::after { content:""; position:absolute; bottom:17px; right:12px; width:6px; height:6px; border:solid var(--quiet); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); pointer-events:none; }
+@supports (appearance:base-select) {
+  select,select::picker(select) { appearance:base-select; }
+  select::picker-icon { display:none; }
+  select::picker(select) { border:1px solid var(--outline); border-radius:5px; background:var(--panel); color:var(--ink); }
+  option { padding:7px 12px; font:inherit; } option:checked,option:hover { background:var(--hover); }
+}
+.check { align-items:baseline; gap:7px; margin-top:10px; font-size:13px; }
+.check input { margin:0; }
+.previews { display:grid; grid-template-columns:1fr 1fr; gap:clamp(12px,1.7vw,28px); }
+.preview-pane { min-width:0; }
+.pane-head { justify-content:space-between; min-height:43px; padding-bottom:7px; gap:8px; }
+.pane-head h3 { font-size:18px; }
+.replace,#download { min-height:34px; padding:4px 8px; font-size:13px; border:0; }
+.preview-pane:has(#sourcePreview[hidden]) .replace, #download:disabled { visibility:hidden; }
+#download:enabled { background:var(--primary); color:var(--on-primary); padding-inline:12px; }
+#download:enabled:hover { background:var(--action-hover); }
+main:has(#download:enabled) #generate { background:transparent; color:var(--ink); border-color:var(--rule); }
+main:has(#download:enabled) #generate:hover { background:var(--hover); }
+.canvas { position:relative; height:clamp(252px,43vh,540px); display:grid; place-items:center; overflow:hidden; border-radius:8px; background:var(--board); }
+.canvas img { display:block; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+.drop-area { position:absolute; inset:0; display:grid; place-items:center; cursor:pointer; }
+.input-canvas:has(#sourcePreview[hidden]) { border:1px dashed var(--outline); background:var(--well); }
+.input-canvas:has(#sourcePreview[hidden]):hover,.input-canvas.drag { background:var(--hover); }
+.input-canvas.drag { outline:2px solid var(--accent); outline-offset:-2px; }
+.visually-hidden { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
+#sourceEmpty,#vectorEmpty { display:grid; justify-items:center; text-align:center; padding:12px; }
+.upload { width:28px; height:28px; margin-bottom:9px; color:var(--accent); }
+#sourceEmpty strong { font-size:18px; font-weight:600; }
+#sourceEmpty small,#vectorEmpty small { font-size:13px; margin-top:3px; }
+.curve { width:111px; height:64px; margin-bottom:7px; }
+.curve .stroke { fill:none; stroke:var(--accent); stroke-width:2.6; }
+.curve .handles { stroke:var(--outline); fill:var(--board); }
+.curve .anchors { stroke:var(--accent); fill:var(--board); stroke-width:1.7; }
+.generating .curve .stroke { stroke-dasharray:155; animation:trace 1.8s ease-out infinite; }
+.generating .drop-area,.generating .replace { cursor:default; }
+.telemetry { display:grid; grid-template-columns:minmax(180px,1.05fr) minmax(280px,1.35fr) minmax(130px,.95fr); align-items:center; gap:5px clamp(20px,3vw,56px); margin:20px 0; padding:18px 0; border-block:1px solid var(--rule); }
+.status-block,.metrics { grid-row:span 2; }
+#status { color:var(--quiet); font-size:13px; overflow-wrap:anywhere; }
+.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.metric small { display:block; } .reading,#budget { font-variant-numeric:tabular-nums; }
+.reading { font-weight:600; font-size:21px; } .unit { white-space:nowrap; }
+.progress-header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px; align-items:baseline; align-self:end; color:var(--quiet); font-size:12px; }
+.progress-header .hint { display:none; }
+progress { appearance:none; width:100%; border:none; height:4px; background:var(--rule); border-radius:3px; overflow:hidden; align-self:start; }
+progress::-webkit-progress-bar { background:var(--rule); } progress::-webkit-progress-value { background:var(--accent); } progress::-moz-progress-bar { background:var(--accent); }
+.code-panel summary { cursor:pointer; width:fit-content; font-weight:600; padding:5px 0; } .code-panel summary::marker { color:var(--quiet); }
+#archive { margin-top:9px; font-size:12px; color:var(--quiet); overflow-wrap:anywhere; }
+textarea { width:100%; margin-top:9px; min-height:125px; height:160px; resize:vertical; border:1px solid var(--rule); border-radius:5px; padding:12px; background:var(--well); color:var(--code); font:12px/1.65 Monaco, Consolas, monospace; white-space:pre; }
+@keyframes appear { from { opacity:.5; } to { opacity:1; } }
+@keyframes trace { from { stroke-dashoffset:155; } to { stroke-dashoffset:0; } }
+@media(max-width:880px) {
+ .telemetry { grid-template-columns:1fr 1.4fr; }
+ .metrics,.status-block { grid-row:auto; }
+ .progress-header,progress { grid-column:1/-1; } .progress-header { margin-top:10px; }
+}
+@media(max-width:650px) {
+ .shell { width:calc(100% - 32px); }
+ .bar-inner { min-height:60px; gap:8px; } .brand-mark { width:31px; height:31px; } h1 { font-size:18px; } h1 em { font-size:19px; }
+ .local { font-size:12px; gap:5px; } #theme-toggle { width:32px; }
+ .commandbar { flex-wrap:wrap; padding:19px 0 12px; gap:10px; }
+ .actions { flex-wrap:wrap; } .actions button { min-height:38px; padding:6px 10px; }
+ #settings { grid-template-columns:1fr; gap:15px; padding:15px; }
+ .fields input,select { font-size:16px; }
+ .pane-head { flex-wrap:wrap; align-content:flex-start; min-height:59px; gap:1px; padding-bottom:5px; }
+ .previews:has(#sourcePreview[hidden]) .pane-head { min-height:32px; }
+ .previews:has(#sourcePreview[hidden]) :is(.replace,#download) { display:none; }
+ .pane-head h3 { width:100%; font-size:16px; }
+ .replace,#download { min-height:32px; padding:1px 0; }
+ .canvas { height:clamp(150px,48vw,255px); }
+ #sourceEmpty strong { font-size:15px; } .curve { width:80px; height:45px; }
+ .telemetry { grid-template-columns:1fr; margin:15px 0; gap:11px; }
+ .progress-header { margin-top:0; } .status-block { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+}
+@media(prefers-reduced-motion:reduce) {
+ *,*::before,*::after { animation:none !important; transition:none !important; }
+}
 </style>
 </head>
 <body>
-<header><div><h1>Unlimited SVG <span style="color:var(--accent)">/</span> Studio</h1><p>Image to editable vector · MLX on Apple Silicon</p></div><span class="local">● LOCAL</span></header>
-<main class="layout">
-<section class="card controls" aria-label="Settings">
-<h2>Image &amp; inference</h2>
-<label class="drop" id="drop" for="file"><input id="file" type="file" accept="image/*"><strong>Choose an image</strong><small>or drop it here · max 32 MB</small><span id="filename"></span></label>
-<div class="row"><div><label for="precision">Precision</label><select id="precision"><option value="q8">Q8 · faster</option><option value="bf16">BF16</option></select></div><div><label for="source">Checkpoint</label><select id="source"><option>huggingface</option><option>modelscope</option></select></div></div>
-<div class="full"><label for="model_dir">Local model folder (optional)</label><input id="model_dir" placeholder="~/models/checkpoint"></div>
-<div class="row"><div><label for="temperature">Temperature</label><input type="number" min="0" max="2" step=".1" value="0" id="temperature"></div><div><label for="seed">Seed (optional)</label><input type="number" step="1" id="seed" placeholder="Random"></div></div>
-<div><label for="max_tokens">Maximum tokens</label><input type="number" min="1" max="32768" step="1" value="30000" id="max_tokens"></div>
-<label class="check full"><input id="screened_head" type="checkbox" checked> Use fast screened vocabulary head for greedy decoding</label>
-<div class="buttons row"><button id="generate" disabled>Generate SVG</button><button id="stop" class="secondary" disabled>Stop</button></div>
+<header class="topbar"><div class="shell bar-inner">
+  <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M6 28C17 29 9 11 20 11S24 28 34 12" stroke="currentColor" stroke-width="3"/><path d="M5 26h4v4H5zM32 10h4v4h-4z" fill="currentColor"/></svg></span>
+  <h1>Unlimited SVG <em>Studio</em></h1>
+  <span class="local">Local MLX</span>    <button id="theme-toggle" type="button" aria-label="Switch theme">
+      <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.1A9 9 0 0 1 9.9 3.2a9 9 0 1 0 10.9 10.9Z"/></svg>
+    </button>
+
+</div></header>
+<main class="shell">
+  <div class="commandbar">
+    <div class="work-title"><h2>Image to SVG</h2><span id="filename"></span></div>
+    <div class="actions">
+      <button id="settings-toggle" aria-controls="settings" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h9m4 0h5M3 16h3m4 0h11"/><circle cx="14" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></svg>Settings</button>
+      <button id="stop" disabled>Stop</button><button id="generate" disabled>Generate SVG</button>
+    </div>
+  </div>
+  <section id="settings" aria-label="Inference settings" hidden>      <fieldset>
+        <legend>Model</legend>
+        <div class="fields model-fields">
+          <div><label for="precision">Precision</label><select id="precision"><option value="bf16">BF16</option><option value="q8">Q8 · faster</option></select></div>
+          <div><label for="source">Checkpoint</label><select id="source"><option value="huggingface">Hugging Face</option><option value="modelscope">ModelScope</option></select></div>
+          <div class="full"><label for="model_dir">Local folder <span class="optional">(overrides checkpoint)</span></label><input id="model_dir" placeholder="~/models/checkpoint"></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Decoding</legend>
+        <div class="fields">
+          <div><label for="temperature">Temperature</label><input type="number" min="0" max="2" step=".1" value="0" id="temperature"></div>
+          <div><label for="seed">Seed <span class="optional">(optional)</span></label><input type="number" step="1" id="seed" placeholder="Random"></div>
+          <div class="full"><label for="max_tokens">Maximum output tokens <span class="hint">(up to 31,708)</span></label><input type="number" min="1" max="31708" step="1" value="30000" id="max_tokens" required></div>
+        </div>
+        <label class="check"><input id="screened_head" type="checkbox" checked>Use fast screened vocabulary head for greedy decoding</label>
+      </fieldset>
 </section>
-<section class="workspace">
-<section class="card">
-<h2>Live generation</h2>
-<div class="metrics"><div class="metric"><small>Generated tokens</small><b id="tokens">0</b></div><div class="metric"><small>Decode speed</small><b><span id="speed" style="font-size:inherit;color:inherit">—</span> <span>tok/s</span></b></div><div class="metric"><small>First token</small><b><span id="ttft" style="font-size:inherit;color:inherit">—</span> <span>s</span></b></div></div>
-<div class="progress-header"><span>Token budget (not estimated completion)</span><span id="budget">0 / 30,000</span></div>
-<progress id="progress" value="0" max="30000"></progress>
-<p id="status" role="status" aria-live="polite">Choose an image to begin.</p>
-</section>
-<section class="card"><div class="previews">
-<div><h2>Original</h2><div class="preview"><span class="placeholder" id="sourceEmpty">No image selected</span><img id="sourcePreview" alt="Original image" hidden></div></div>
-<div><h2>Vector preview</h2><div class="preview"><span class="placeholder" id="vectorEmpty">Generated SVG appears here</span><img id="vectorPreview" alt="Generated vector preview" hidden></div></div>
-</div></section>
-<section class="card"><div class="code-header"><h2>SVG source</h2><button class="secondary" id="download" disabled>Download SVG</button></div><p id="archive"></p><textarea id="code" readonly spellcheck="false" aria-label="Generated SVG source" placeholder="Streaming SVG output…"></textarea></section>
-</section>
+  <div class="previews">
+    <section class="preview-pane">
+      <div class="pane-head"><h3>Original</h3><label class="replace" for="file">Choose image</label></div>
+      <div class="canvas input-canvas" id="drop">
+        <input id="file" class="visually-hidden" type="file" accept="image/*" aria-label="Choose an image">
+        <label for="file" class="drop-area">
+          <span id="sourceEmpty"><svg class="upload" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 22V7m-6 6 6-6 6 6M5 22v4h22v-4"/></svg>
+          <strong>Choose an image</strong><small>or drop it here · up to 32&nbsp;MB</small></span>
+          <img id="sourcePreview" alt="Original image" hidden>
+        </label>
+      </div>
+    </section>
+    <section class="preview-pane">
+      <div class="pane-head"><h3>Vector preview</h3><button id="download" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>Download SVG</button></div>
+      <div class="canvas output-canvas"><span id="vectorEmpty">
+        <svg class="curve" viewBox="0 0 132 76" aria-hidden="true">
+          <g class="handles"><path d="M13 55 38 56m56-38 26 1"/><circle cx="38" cy="56" r="2"/><circle cx="94" cy="18" r="2"/></g>
+          <path class="stroke" d="M13 55C74 58 57 17 120 19"/>
+          <g class="anchors"><rect x="10" y="52" width="6" height="6"/><rect x="117" y="16" width="6" height="6"/></g>
+        </svg><small>Waiting for generation</small></span>
+        <img id="vectorPreview" alt="Generated vector preview" hidden>
+      </div>
+    </section>
+  </div>
+  <section class="telemetry" aria-label="Live generation">
+    <div class="status-block"><h3>Generation</h3><p id="status" role="status">Choose an image to begin.</p></div>      <div class="metrics">
+        <div class="metric"><small>Generated tokens</small><b class="reading" id="tokens">0</b></div>
+        <div class="metric"><small>Decode speed</small><b class="reading" id="speed">—</b> <span class="unit">tok/s</span></div>
+        <div class="metric"><small>First token</small><b class="reading" id="ttft">—</b> <span class="unit">s</span></div>
+      </div>
+      <div class="progress-header"><label for="progress">Token budget <span class="hint">(not estimated completion)</span></label><span id="budget">0 / 30,000</span></div>
+      <progress id="progress" value="0" max="30000"></progress>
+
+  </section>
+  <details class="code-panel"><summary>SVG source</summary>
+    <p id="archive"></p><textarea id="code" readonly spellcheck="false" aria-label="Generated SVG source" placeholder="Streaming SVG output…"></textarea>
+  </details>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const settingsButton = $("settings-toggle");
+function showSettings(open) {
+  $("settings").hidden = !open;
+  settingsButton.setAttribute("aria-expanded", String(open));
+}
+settingsButton.addEventListener("click", () => showSettings($("settings").hidden));
+$("settings").addEventListener("keydown", e => {
+  if (e.key === "Escape" && !e.target.closest("select, option")) {
+    showSettings(false); settingsButton.focus();
+  }
+});
+const themeToggle = $("theme-toggle");
+function updateThemeLabel() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  themeToggle.title = "Switch to " + next + " theme";
+  themeToggle.setAttribute("aria-label", themeToggle.title);
+}
+updateThemeLabel();
+systemTheme.addEventListener("change", () => { applyTheme(); updateThemeLabel(); });
+themeToggle.addEventListener("click", () => {
+  chosenTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem(themeKey, chosenTheme); } catch {}
+  applyTheme();
+  updateThemeLabel();
+});
 let selected = null, controller = null, sourceURL = null, vectorURL = null, output = null;
 const optionIds = ["precision","source","model_dir","temperature","max_tokens","seed","screened_head"];
 function status(text) { $("status").textContent = text; }
+const SVG_NS = "http://www.w3.org/2000/svg";
+const xmlParser = new DOMParser();
+const xmlWriter = new XMLSerializer();
+
+function parseSVG(source) {
+  let doc = xmlParser.parseFromString(source, "image/svg+xml");
+  if (doc.documentElement.localName === "svg" && !doc.documentElement.namespaceURI &&
+      !doc.documentElement.hasAttribute("xmlns")) {
+    doc = xmlParser.parseFromString(source.replace(/^<svg\b/, '<svg xmlns="' + SVG_NS + '"'), "image/svg+xml");
+  }
+  const root = doc.documentElement;
+  return root.localName === "svg" && root.namespaceURI === SVG_NS && !doc.querySelector("parsererror") ? root : null;
+}
+
+function viewportLength(length) {
+  const value = length.baseVal;
+  // A detached percentage or font-relative length has no enclosing viewport.
+  return (value.unitType === 1 || (value.unitType >= 5 && value.unitType <= 10)) && value.value > 0 ? value.value : 0;
+}
+
+function originalCanvas(root, frame) {
+  const {width, height, resolution, left, top, fitWidth, fitHeight} = frame;
+  if (root.getAttribute("width") === String(width) && root.getAttribute("height") === String(height)
+      && root.getAttribute("viewBox") === `0 0 ${width} ${height}`) return xmlWriter.serializeToString(root);
+  const box = root.viewBox.baseVal;
+  let mw = viewportLength(root.width);
+  let mh = viewportLength(root.height);
+  if (box.width > 0 && box.height > 0) {
+    mw ||= mh ? mh * box.width / box.height : box.width;
+    mh ||= mw * box.height / box.width;
+  }
+  mw ||= resolution;
+  mh ||= resolution;
+  const k = Math.min(resolution / mw, resolution / mh);
+  const sx = width / fitWidth, sy = height / fitHeight;
+  const nativeAspect = mw * height === mh * width;
+  const tx = nativeAspect ? 0 : ((resolution - mw * k) / 2 - left) * sx;
+  const ty = nativeAspect ? 0 : ((resolution - mh * k) / 2 - top) * sy;
+  const number = n => String(Number(n.toPrecision(14)));
+  const transform = 'translate(' + number(tx) + ' ' + number(ty) + ') scale(' +
+                    number(nativeAspect ? width / mw : k * sx) + ' ' + number(nativeAspect ? height / mh : k * sy) + ')';
+
+  const doc = root.ownerDocument;
+  let id = "svg-canvas-crop", suffix = 0;
+  while (doc.getElementById(id)) id = "svg-canvas-crop-" + (++suffix);
+  // Preserve the original viewport, definitions and percentage coordinates inside the global transform.
+  root.setAttribute("width", number(mw));
+  root.setAttribute("height", number(mh));
+  root.removeAttribute("x");
+  root.removeAttribute("y");
+  return '<svg xmlns="' + SVG_NS + '" width="' + width + '" height="' + height +
+    '" viewBox="0 0 ' + width + ' ' + height + '" overflow="hidden">\n' +
+    '<defs><clipPath id="' + id + '" clipPathUnits="userSpaceOnUse"><rect width="' + width +
+    '" height="' + height + '"/></clipPath></defs>\n' +
+    '<g clip-path="url(#' + id + ')"><g transform="' + transform + '">\n' +
+    xmlWriter.serializeToString(root) + '\n</g></g>\n</svg>';
+}
+
+// Match the rounding used by Pillow preprocessing, including half-to-even ties.
+function roundPixels(value) {
+  const floor = Math.floor(value);
+  return value - floor === 0.5 ? floor + floor % 2 : Math.round(value);
+}
+function inputFrame() {
+  const {naturalWidth: width, naturalHeight: height} = $("sourcePreview");
+  if (!width || !height) return null;
+  const resolution = 2048;
+  const scale = resolution / Math.max(width, height);
+  const fitWidth = Math.max(1, roundPixels(width * scale));
+  const fitHeight = Math.max(1, roundPixels(height * scale));
+  return {width, height, resolution, fitWidth, fitHeight,
+          left: roundPixels((resolution - fitWidth) / 2), top: roundPixels((resolution - fitHeight) / 2)};
+}
+function forOriginalImage(svg) {
+  if (!svg) return svg;
+  const frame = inputFrame();
+  if (!frame) return svg;
+  const root = parseSVG(svg);
+  return root ? originalCanvas(root, frame) : svg;
+}
 function preview(svg) {
   if (!svg) return;
   const next = URL.createObjectURL(new Blob([svg], {type:"image/svg+xml"}));
@@ -80,13 +381,18 @@ drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
 drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("drag"); choose(e.dataTransfer.files[0]); });
 function options() {
   for (const id of ["temperature","max_tokens","seed"]) {
-    if (!$(id).checkValidity()) throw new Error("Invalid value for " + id.replaceAll("_", " ") + ".");
+    if (!$(id).validity.valid) {
+      showSettings(true);
+      $(id).reportValidity();
+      throw new Error($(id).validationMessage);
+    }
   }
   const params = new URLSearchParams();
   for (const id of optionIds) params.set(id, id === "screened_head" ? String($(id).checked) : $(id).value);
   return params;
 }
 function running(value) {
+  document.body.classList.toggle("generating", value);
   $("generate").disabled = value || !selected; $("stop").disabled = !value;
   $("file").disabled = value; for (const id of optionIds) $(id).disabled = value;
 }
@@ -100,9 +406,9 @@ function onEvent(data) {
     $("progress").max = data.max_tokens; $("progress").value = data.tokens;
     $("budget").textContent = data.tokens.toLocaleString() + " / " + data.max_tokens.toLocaleString();
     $("code").value = data.text; $("code").scrollTop = $("code").scrollHeight;
-    preview(data.preview); status("Generating · " + data.elapsed.toFixed(1) + " s");
+    preview(forOriginalImage(data.preview)); status("Generating · " + data.elapsed.toFixed(1) + " s");
   } else if (data.type === "complete") {
-    output = data.svg; $("code").value = output; preview(output);
+    output = forOriginalImage(data.svg); $("code").value = output; preview(output);
     $("download").disabled = false; $("archive").textContent = data.archive ? "Saved locally: " + data.archive : "";
     status("Complete · " + data.total_seconds.toFixed(1) + " s total");
   } else if (data.type === "error") {

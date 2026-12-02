@@ -41,7 +41,7 @@ def parse_options(query):
     def get(key, default):
         return args.get(key, [default])[-1]
 
-    precision = get("precision", "q8")
+    precision = get("precision", "bf16")
     source = get("source", "huggingface")
     if precision not in {"bf16", "q8"}:
         raise ValueError("Invalid precision.")
