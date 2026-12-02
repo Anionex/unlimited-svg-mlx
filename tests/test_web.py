@@ -48,6 +48,44 @@ class WebTest(unittest.TestCase):
         svg = preview_svg('<svg viewBox="0 0 8 8"><path d="M0 0"/>')
         self.assertEqual(ET.fromstring(svg).tag, "{http://www.w3.org/2000/svg}svg")
 
+    def test_homepage_loads_during_generation(self):
+        started = threading.Event()
+        finish = threading.Event()
+
+        class WaitingModel(FakeModel):
+            def generate(self, *args, **kwargs):
+                started.set()
+                if not finish.wait(10):
+                    raise RuntimeError("Timed out waiting for the second tab")
+                return super().generate(*args, **kwargs)
+
+        with LocalServer(("127.0.0.1", 0), WaitingModel) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            port = server.server_port
+            generation = HTTPConnection("127.0.0.1", port, timeout=5)
+            tab = HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                image = io.BytesIO()
+                Image.new("RGB", (8, 8)).save(image, format="PNG")
+                generation.request("POST", "/generate?max_tokens=25", image.getvalue(),
+                                   {"Origin": f"http://127.0.0.1:{port}",
+                                    "Content-Type": "application/octet-stream"})
+                self.assertTrue(started.wait(5))
+                tab.request("GET", "/")
+                page = tab.getresponse()
+                self.assertEqual(page.status, 200)
+                self.assertIn(b"Generate SVG", page.read())
+                finish.set()
+                events = generation.getresponse().read().splitlines()
+                self.assertEqual(json.loads(events[-1])["type"], "complete")
+            finally:
+                finish.set()
+                tab.close()
+                generation.close()
+                server.shutdown()
+                thread.join()
+
     def test_http_stream_and_model_reuse(self):
         FakeModel.created = 0
         with LocalServer(("127.0.0.1", 0), FakeModel) as server:

@@ -5,8 +5,10 @@ import io
 import json
 import math
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Event
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree as ET
 
@@ -70,7 +72,7 @@ def parse_options(query):
 
 
 class ModelSession:
-    """Hold only one resident model. All inference runs on the server thread."""
+    """Hold one resident model on the inference worker."""
 
     def __init__(self, factory=None):
         self.factory = factory
@@ -92,13 +94,22 @@ class ModelSession:
         return model
 
 
-class LocalServer(HTTPServer):
+class LocalServer(ThreadingHTTPServer):
     def __init__(self, address, factory=None):
         self.session = ModelSession(factory)
+        self.stopping = Event()
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx")
         super().__init__(address, Handler)
+
+    def server_close(self):
+        self.stopping.set()
+        super().server_close()
+        self.worker.shutdown(wait=True)
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30
+
     def _host_allowed(self):
         return self.headers.get("Host") in {
             f"127.0.0.1:{self.server.server_port}",
@@ -153,6 +164,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_UPLOAD:
                 raise ValueError("Choose an image smaller than 32 MB.")
             config, options = parse_options(url.query)
+        except ValueError as exc:
+            self._plain(400, str(exc))
+            return
+        self.server.worker.submit(self._handle_upload, size, config, options).result()
+
+    def _handle_upload(self, size, config, options):
+        if self.server.stopping.is_set():
+            return
+        try:
             from PIL import Image
 
             data = self.rfile.read(size)
@@ -170,6 +190,10 @@ class Handler(BaseHTTPRequestHandler):
             self._plain(400, f"Cannot open image: {exc}")
             return
 
+        with image:
+            self._generate(image, config, options)
+
+    def _generate(self, image, config, options):
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -179,11 +203,13 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
         def emit(kind, **data):
+            if self.server.stopping.is_set():
+                raise KeyboardInterrupt
             payload = json.dumps({"type": kind, **data}, ensure_ascii=False)
             try:
                 self.wfile.write((payload + "\n").encode("utf-8"))
                 self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, TimeoutError):
                 raise KeyboardInterrupt from None
 
         started = time.perf_counter()
@@ -215,8 +241,6 @@ class Handler(BaseHTTPRequestHandler):
                 emit("error", message=str(exc))
             except KeyboardInterrupt:
                 return
-        finally:
-            image.close()
 
 
 def serve(port=7860):
