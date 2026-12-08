@@ -41,7 +41,7 @@ def parse_options(query):
     def get(key, default):
         return args.get(key, [default])[-1]
 
-    precision = get("precision", "bf16")
+    precision = get("precision", "q8")
     source = get("source", "huggingface")
     if precision not in {"bf16", "q8"}:
         raise ValueError("Invalid precision.")
@@ -57,7 +57,7 @@ def parse_options(query):
     max_tokens = int(get("max_tokens", "30000"))
     if not 1 <= max_tokens <= 32768:
         raise ValueError("Token budget must be between 1 and 32768.")
-    seed_text = get("seed", "").strip()
+    seed_text = get("seed", "42").strip()
     seed = int(seed_text) if seed_text else None
     model = dict(
         precision=precision,

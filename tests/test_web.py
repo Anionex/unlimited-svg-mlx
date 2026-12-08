@@ -31,8 +31,10 @@ class FakeModel:
 class WebTest(unittest.TestCase):
     def test_options(self):
         default_model, default_options = parse_options("")
-        self.assertEqual(default_model["precision"], "bf16")
+        self.assertEqual(default_model["precision"], "q8")
         self.assertEqual(default_options["temperature"], 0)
+        self.assertEqual(default_options["seed"], 42)
+        self.assertIsNone(parse_options("seed=")[1]["seed"])
         model, options = parse_options(
             "precision=bf16&source=modelscope&temperature=0.5&max_tokens=25"
             "&seed=7&model_dir=%2Ftmp%2Fcheckpoint&screened_head=false"

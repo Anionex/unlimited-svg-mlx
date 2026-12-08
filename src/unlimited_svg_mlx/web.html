@@ -180,7 +180,7 @@ textarea { width:100%; margin-top:9px; min-height:125px; height:160px; resize:ve
   <section id="settings" aria-label="Inference settings" hidden>      <fieldset>
         <legend>Model</legend>
         <div class="fields model-fields">
-          <div><label for="precision">Precision</label><select id="precision"><option value="bf16">BF16</option><option value="q8">Q8 · faster</option></select></div>
+          <div><label for="precision">Precision</label><select id="precision"><option value="bf16">BF16</option><option value="q8" selected>INT8 (Q8)</option></select></div>
           <div><label for="source">Checkpoint</label><select id="source"><option value="huggingface">Hugging Face</option><option value="modelscope">ModelScope</option></select></div>
           <div class="full"><label for="model_dir">Local folder <span class="optional">(overrides checkpoint)</span></label><input id="model_dir" placeholder="~/models/checkpoint"></div>
         </div>
@@ -189,7 +189,7 @@ textarea { width:100%; margin-top:9px; min-height:125px; height:160px; resize:ve
         <legend>Decoding</legend>
         <div class="fields">
           <div><label for="temperature">Temperature</label><input type="number" min="0" max="2" step=".1" value="0" id="temperature"></div>
-          <div><label for="seed">Seed <span class="optional">(optional)</span></label><input type="number" step="1" id="seed" placeholder="Random"></div>
+          <div><label for="seed">Seed <span class="optional">(optional)</span></label><input type="number" step="1" id="seed" value="42" placeholder="Random"></div>
           <div class="full"><label for="max_tokens">Maximum output tokens <span class="hint">(up to 31,708)</span></label><input type="number" min="1" max="31708" step="1" value="30000" id="max_tokens" required></div>
         </div>
         <label class="check"><input id="screened_head" type="checkbox" checked>Use fast screened vocabulary head for greedy decoding</label>
